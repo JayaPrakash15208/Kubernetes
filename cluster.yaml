@@ -1,0 +1,133 @@
+apiVersion: kops.k8s.io/v1alpha2
+kind: Cluster
+metadata:
+  name: k8s.jayaprakash9.xyz
+spec:
+  api:
+    dns: {}
+  authorization:
+    rbac: {}
+  channel: stable
+  cloudProvider: aws
+  configBase: s3://my-kops-state-bucket15208/k8s.jayaprakash9.xyz
+  dnsZone: k8s.jayaprakash9.xyz
+  etcdClusters:
+  - cpuRequest: 200m
+    etcdMembers:
+    - encryptedVolume: true
+      instanceGroup: control-plane-us-east-1a
+      name: a
+    manager:
+      backupRetentionDays: 90
+    memoryRequest: 100Mi
+    name: main
+  - cpuRequest: 100m
+    etcdMembers:
+    - encryptedVolume: true
+      instanceGroup: control-plane-us-east-1a
+      name: a
+    manager:
+      backupRetentionDays: 90
+    memoryRequest: 100Mi
+    name: events
+  iam:
+    allowContainerRegistry: true
+    legacy: false
+  kubelet:
+    anonymousAuth: false
+  kubernetesApiAccess:
+  - 0.0.0.0/0
+  - ::/0
+  kubernetesVersion: 1.36.4
+  masterPublicName: api.k8s.jayaprakash9.xyz
+  networkCIDR: 172.20.0.0/16
+  networking:
+    calico: {}
+  nonMasqueradeCIDR: 100.64.0.0/10
+  sshAccess:
+  - 0.0.0.0/0
+  - ::/0
+  subnets:
+  - cidr: 172.20.0.0/17
+    name: us-east-1a
+    type: Public
+    zone: us-east-1a
+  - cidr: 172.20.128.0/17
+    name: us-east-1b
+    type: Public
+    zone: us-east-1b
+  topology:
+    dns:
+      type: Public
+
+---
+
+apiVersion: kops.k8s.io/v1alpha2
+kind: InstanceGroup
+metadata:
+  labels:
+    kops.k8s.io/cluster: k8s.jayaprakash9.xyz
+  name: control-plane-us-east-1a
+spec:
+  image: 099720109477/ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-20260714
+  machineType: t3.small
+  maxSize: 1
+  minSize: 1
+  nodeLabels:
+    kops.k8s.io/instancegroup: control-plane-us-east-1a
+  role: Master
+  rootVolumeSize: 12
+  subnets:
+  - us-east-1a
+
+---
+
+apiVersion: kops.k8s.io/v1alpha2
+kind: InstanceGroup
+metadata:
+  labels:
+    kops.k8s.io/cluster: k8s.jayaprakash9.xyz
+  name: nodes-us-east-1a
+spec:
+  image: 099720109477/ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-20260714
+  machineType: t3.small
+  maxSize: 1
+  minSize: 1
+  nodeLabels:
+    kops.k8s.io/instancegroup: nodes-us-east-1a
+  role: Node
+  rootVolumeSize: 12
+  subnets:
+  - us-east-1a
+
+---
+
+apiVersion: kops.k8s.io/v1alpha2
+kind: InstanceGroup
+metadata:
+  labels:
+    kops.k8s.io/cluster: k8s.jayaprakash9.xyz
+  name: nodes-us-east-1b
+spec:
+  image: 099720109477/ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-20260714
+  machineType: t3.small
+  maxSize: 1
+  minSize: 1
+  nodeLabels:
+    kops.k8s.io/instancegroup: nodes-us-east-1b
+  role: Node
+  rootVolumeSize: 12
+  subnets:
+  - us-east-1b
+
+---
+
+apiVersion: kops.k8s.io/v1alpha2
+kind: SSHCredential
+metadata:
+  labels:
+    kops.k8s.io/cluster: k8s.jayaprakash9.xyz
+  name: admin
+spec:
+  publicKey: ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDY9qtOMl5aHqqkBMIUQRuvyTIWiiINSxXkI1eLy3iA1+6+Hkp8buDbNRejUmtXLjaYhiNnBgk41+9q/9FHATZqjUsSE9QwJwZpJKDr97Xb5TEJJA96SR/Ff/CsjKxGfm/oeseCzwry9aHsKJwvWi/ML9AYvJcqhKNIBDhpOUE/ZKyxHdyati2A3Tii5QtV6Jh87BIqGg1h50uh9IqyRna9Vt1/T7M8bY2NKKCltpsDW3VaV589uM/iBTJOjjiBLvzDb/YoTAGVQQqnPUBZKk9COJNi/l0asniRoSWaCEypsknvDQfnD6JBNkH02zN4xIyb/PgKLpQZRU+/FAWOL5a+swQCeEuL5AaW102CfdieOHhwXioBThZYDFHYJos5Havf79Khyk7TiaqDe2+3C0top1N2bzmxv4FbiCbjQ5wKTJc0K+Poz9esCCXH1UuoZle+MVmqpDF6giUy5/wCM/T8P+MpPYss+8woxK2oR7+XFLBckHcxn4Y/1YwAubddbN+Lz83tJiooyj6MOYBAk9HWEo5hkXxshLmerjMywRr45q+SJ1IEZkUajUG4rPh11Cjbr7tjmBgA6obTNre5mtsJbKYSXv0Nu6c6QepTozK2WD1EevnDZfKLkxF7saMyZv1mqcKGJx+go0kyUGei5OTLRz0+qw8U34p4Mx8Z+zIF4Q==
+    vagrant@db01
