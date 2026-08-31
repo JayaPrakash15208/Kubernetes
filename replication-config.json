@@ -1,0 +1,15 @@
+{
+  "Role": "arn:aws:iam::902397789204:role/s3-replication-role",
+  "Rules": [
+    {
+      "ID": "ReplicateToCRR",
+      "Status": "Enabled",
+      "Priority": 1,
+      "Filter": {},
+      "DeleteMarkerReplication": { "Status": "Disabled" },
+      "Destination": {
+        "Bucket": "arn:aws:s3:::my-kops-state-bucket15208-crr"
+      }
+    }
+  ]
+}

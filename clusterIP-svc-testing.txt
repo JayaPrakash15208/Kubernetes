@@ -1,0 +1,10 @@
+kubectl get svc web-clusterip
+# Note the CLUSTER-IP shown
+
+# Start a temporary pod to test from inside the cluster
+kubectl run test-pod --image=busybox --rm -it -- sh
+# Inside the pod shell:
+wget -O- http://web-clusterip
+# or use the DNS name:
+wget -O- http://web-clusterip.default.svc.cluster.local
+exit
