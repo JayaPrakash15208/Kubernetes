@@ -1,0 +1,22 @@
+# hello-app.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: about-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: about-app
+  template:
+    metadata:
+      labels:
+        app: about-app
+    spec:
+      containers:
+        - name: about-app
+          image: hashicorp/http-echo
+          args:
+            - "-text=about page"
+          ports:
+            - containerPort: 5678
