@@ -1,0 +1,10 @@
+apiVerion: v1
+kind: Pod
+metadata:
+  name: sa-test-pod
+spec:
+  serviceAccountName: pod-reader-sa
+  containers:
+    - name: kubectl-container
+      image: bitnami/kubectl
+      command: ["sleep", "3600"] 

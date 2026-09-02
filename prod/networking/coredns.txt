@@ -1,0 +1,41 @@
+1. CoreDNS — how Pods find each other by name
+
+You've actually already used this (hello-app.default.svc.cluster.local) without knowing what powered it. CoreDNS is the DNS server running inside your cluster that resolves those names to IPs.
+
+See it running
+bash
+kubectl get pods -n kube-system -l k8s-app=kube-dns
+kubectl get svc -n kube-system kube-dns
+
+Every Pod automatically gets this DNS server configured. Check any Pod's resolv.conf:
+
+bash
+kubectl run dns-test --image=busybox --rm -it -- cat /etc/resolv.conf
+
+You'll see something like:
+
+nameserver 100.64.0.10
+search default.svc.cluster.local svc.cluster.local cluster.local
+
+That IP is CoreDNS's ClusterIP Service.
+
+Test resolution practically
+bash
+kubectl run dns-test --image=busybox --rm -it -- sh
+
+Inside the shell:
+
+bash
+nslookup hello-app                                  # short name, works within same namespace
+nslookup hello-app.default.svc.cluster.local         # full name, works from any namespace
+nslookup kubernetes.default                          # the cluster's own API server
+exit
+The naming pattern to remember
+<service-name>.<namespace>.svc.cluster.local
+Same namespace → just service-name works
+Different namespace → need service-name.namespace
+See CoreDNS's actual config
+bash
+kubectl get configmap coredns -n kube-system -o yaml
+
+This Corefile config is what defines things like forwarding unresolved (external) queries upstream — e.g. to 8.8.8.8 or your cloud provider's resolver.
