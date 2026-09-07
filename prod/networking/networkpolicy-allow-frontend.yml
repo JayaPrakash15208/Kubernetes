@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-frontend-only
+  namespace: default
+
+spec:
+  podSelector:
+    matchLabels:
+      app: hello-app
+
+  policyTypes:
+    - Ingress
+
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ns1
+          podSelector:
+            matchLabels:
+              role: frontend
+        - podSelector:
+            matchLabels:
+              role: frontend

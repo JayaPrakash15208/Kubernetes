@@ -1,0 +1,19 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hello-app-split
+  namespace: default
+spec:
+  parentRefs:
+  - group: ""
+    kind: Service
+    name: hello-app-service # The main service users hit
+    port: 80
+  rules:
+  - backendRefs:
+    - name: hello-app-v1    # 90% of traffic goes to v1
+      port: 80
+      weight: 90
+    - name: hello-app-v2    # 10% of traffic goes to v2
+      port: 80
+      weight: 10

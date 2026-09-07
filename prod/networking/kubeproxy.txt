@@ -1,0 +1,15 @@
+4. kube-proxy — the thing that actually makes Services work
+
+You've been relying on this the whole time without seeing it. kube-proxy runs on every node and programs iptables/IPVS rules that implement Service → Pod load balancing.
+
+bash
+kubectl get pods -n kube-system -l k8s-app=kube-proxy
+
+See its rules in action (on a node, not from kubectl — this needs node SSH access via kOps):
+
+bash
+# SSH into a node (kOps sets up SSH access to instances)
+ssh admin@<node-ip>
+sudo iptables -t nat -L | grep hello-app
+
+You'll see the actual NAT rules that redirect ClusterIP traffic to Pod IPs — this is the low-level mechanism behind everything we did with Services in earlier steps.

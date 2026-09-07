@@ -1,0 +1,36 @@
+3. Network Policies — firewalling Pod-to-Pod traffic
+
+By default, all Pods can talk to all other Pods in a cluster, regardless of namespace. NetworkPolicy lets you restrict that — but requires your CNI plugin to support it (check what kOps installed you with — Calico supports it, some others don't).
+
+Check your CNI
+bash
+kubectl get pods -n kube-system | grep -i calico
+# or
+kubectl get daemonset -n kube-system
+Example: only allow traffic from Pods with a specific label
+yaml
+# deny-by-default-allow-labeled.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-frontend-only
+spec:
+  podSelector:
+    matchLabels:
+      app: hello-app
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              role: frontend
+bash
+kubectl apply -f deny-by-default-allow-labeled.yaml
+Test it
+bash
+# This Pod has no matching label — should be blocked
+kubectl run blocked-test --image=busybox --rm -it -- wget -O- --timeout=3 http://hello-app
+bash
+# This one has the right label — should succeed
+kubectl run allowed-test --image=busybox --labels="role=frontend" --rm -it -- wget -O- --timeout=3 http://hello-app

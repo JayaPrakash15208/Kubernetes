@@ -1,0 +1,14 @@
+# service-profile.yaml
+apiVersion: linkerd.io/v1alpha2
+kind: ServiceProfile
+metadata:
+  name: hello-app.default.svc.cluster.local
+  namespace: default
+spec:
+  routes:
+    - name: root
+      condition:
+        pathRegex: /
+        method: GET
+      isRetryable: true
+      timeout: 2s

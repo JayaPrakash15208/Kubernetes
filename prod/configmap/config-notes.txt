@@ -1,0 +1,98 @@
+1. ConfigMaps — non-sensitive configuration data
+
+A ConfigMap holds key-value config (like a .env file or config file) that you can inject into Pods as environment variables or mounted files.
+
+Create one from the CLI (literal values)
+bash
+kubectl create configmap app-config \
+  --from-literal=APP_ENV=production \
+  --from-literal=APP_COLOR=blue
+bash
+kubectl get configmap app-config -o yaml
+Create one from a file
+bash
+cat > app.properties <<EOF
+max_connections=100
+timeout=30
+EOF
+
+kubectl create configmap app-config-file --from-file=app.properties
+bash
+kubectl get configmap app-config-file -o yaml
+
+Notice the whole file becomes a single key (app.properties) whose value is the file's entire content.
+
+Create one via YAML (most common in real projects)
+yaml
+# configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  APP_ENV: "production"
+  APP_COLOR: "blue"
+  app.properties: |
+    max_connections=100
+    timeout=30
+bash
+kubectl apply -f configmap.yaml
+Use it in a Pod — as environment variables
+yaml
+# pod-with-configmap-env.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cm-env-pod
+spec:
+  containers:
+    - name: app
+      image: busybox
+      command: ["sleep", "3600"]
+      envFrom:
+        - configMapRef:
+            name: app-config
+bash
+kubectl apply -f pod-with-configmap-env.yaml
+kubectl exec cm-env-pod -- env | grep APP_
+
+You should see APP_ENV=production and APP_COLOR=blue — injected straight from the ConfigMap.
+
+Use it in a Pod — as a mounted file
+yaml
+# pod-with-configmap-volume.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cm-volume-pod
+spec:
+  containers:
+    - name: app
+      image: busybox
+      command: ["sleep", "3600"]
+      volumeMounts:
+        - name: config-volume
+          mountPath: /etc/config
+  volumes:
+    - name: config-volume
+      configMap:
+        name: app-config
+bash
+kubectl apply -f pod-with-configmap-volume.yaml
+kubectl exec cm-volume-pod -- ls /etc/config
+kubectl exec cm-volume-pod -- cat /etc/config/app.properties
+
+Each key in the ConfigMap becomes a separate file in /etc/config.
+
+Update a ConfigMap and see it reflect (mounted files auto-update; env vars don't)
+bash
+kubectl edit configmap app-config
+# change APP_COLOR to "green", save and exit
+bash
+# Mounted volume — updates automatically after ~60s (kubelet sync period)
+kubectl exec cm-volume-pod -- cat /etc/config/APP_COLOR
+
+# Env var — does NOT update, Pod needs a restart to pick up changes
+kubectl exec cm-env-pod -- env | grep APP_COLOR
+
+This is an important beginner gotcha: env vars are set once at Pod start; mounted files sync live.

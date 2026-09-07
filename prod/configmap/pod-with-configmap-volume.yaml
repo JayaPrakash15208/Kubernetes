@@ -1,0 +1,18 @@
+# pod-with-configmap-volume.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cm-volume-pod
+spec:
+  containers:
+    - name: app
+      image: busybox
+      command: ["sleep", "3600"]
+      volumeMounts:
+        - name: config-volume
+          mountpath: /etc/config
+  volumes:
+    - name: config-volume
+      configmap:
+        name: app-config
+

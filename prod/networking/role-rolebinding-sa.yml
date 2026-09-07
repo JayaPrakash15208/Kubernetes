@@ -1,14 +1,13 @@
+# pod-reader-role.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: pod-reader
 rules:
-  - apiGroup: [""]
-    resources: ["pod"]
+  - apiGroups: [""]
+    resources: ["pods"]
     verbs: ["get", "list", "watch"]
-
 ---
-
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
@@ -16,9 +15,8 @@ metadata:
 subjects:
   - kind: ServiceAccount
     name: pod-reader-sa
-    namespace: default 
-roleref:
+    namespace: default
+roleRef:
   kind: Role
   name: pod-reader
   apiGroup: rbac.authorization.k8s.io
-

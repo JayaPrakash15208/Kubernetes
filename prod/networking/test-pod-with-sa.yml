@@ -1,4 +1,4 @@
-apiVerion: v1
+apiVersion: v1
 kind: Pod
 metadata:
   name: sa-test-pod
@@ -7,4 +7,4 @@ spec:
   containers:
     - name: kubectl-container
       image: bitnami/kubectl
-      command: ["sleep", "3600"] 
+      command: ["sleep", "3600"]

@@ -1,0 +1,42 @@
+Service Mesh — the next layer up
+
+A service mesh adds a sidecar proxy next to every Pod, so it can do things Kubernetes networking alone doesn't give you: automatic mTLS between services, retries/timeouts, traffic splitting (canary deploys), and detailed request-level metrics — all without changing your app code.
+
+Linkerd is the easiest to start with as a beginner (lighter than Istio).
+
+Install the CLI and mesh
+bash
+curl -sL https://run.linkerd.io/install | sh
+export PATH=$PATH:$HOME/.linkerd2/bin
+
+linkerd check --pre        # verifies your cluster is compatible
+linkerd install --crds | kubectl apply -f -
+linkerd install | kubectl apply -f -
+linkerd check              # confirms it's healthy
+"Mesh" your app — inject the sidecar proxy
+bash
+kubectl get deployment hello-app -o yaml | linkerd inject - | kubectl apply -f -
+
+This rewrites the Deployment to add a proxy container automatically. Verify:
+
+bash
+kubectl get pods -l app=hello-app
+# Now shows 2/2 containers instead of 1/1 — your app + the linkerd proxy
+See mesh-level metrics (this is the payoff)
+bash
+linkerd viz install | kubectl apply -f -
+linkerd viz dashboard
+
+This opens a web dashboard showing request success rate, latency percentiles, and live traffic between your services — all captured automatically by the sidecars, with zero code changes.
+
+bash
+linkerd viz stat deploy/hello-app
+
+Gives you request-per-second, success rate, and P50/P95/P99 latency right in the terminal.
+
+Why this matters (vs just Ingress/Services)
+Without mesh	With mesh
+No encryption between Pods by default	Automatic mTLS between meshed Pods
+No per-request metrics	Golden metrics (success rate, latency) for free
+Manual retry logic in app code	Retries/timeouts configured declaratively
+Hard to do canary/traffic-split	TrafficSplit object shifts % of traffic between versions
