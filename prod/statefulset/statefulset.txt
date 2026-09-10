@@ -1,0 +1,195 @@
+StatefulSets are the natural next step after PV/PVC — let's build one hands-on so you see exactly why they exist and how they differ from a regular Deployment.
+
+Why not just use a Deployment for stateful apps?
+
+With a Deployment, Pods are treated as interchangeable — if hello-app-7d9f8 dies, it's replaced by hello-app-2k3j1 (random name), possibly on a different node, with a new PVC if you tried to attach one via a Deployment template. That's fine for stateless web apps, but breaks databases, where each replica needs to keep its own identity and its own data across restarts.
+
+StatefulSet fixes this by giving each Pod:
+
+A stable, predictable name (app-0, app-1, app-2 — not random suffixes)
+A stable network identity (same DNS name every time, even after rescheduling)
+Its own dedicated PVC that follows it forever, even if the Pod is deleted and recreated
+Step 1: Create a Headless Service first
+
+StatefulSets need a headless Service (no ClusterIP) to give each Pod its own stable DNS entry, instead of load-balancing across all of them like a normal Service does.
+
+yaml
+# headless-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: db-service
+spec:
+  clusterIP: None        # <-- this is what makes it "headless"
+  selector:
+    app: db
+  ports:
+    - port: 5432
+      targetPort: 5432
+bash
+kubectl apply -f headless-service.yaml
+
+clusterIP: None tells Kubernetes "don't load-balance this — just return the individual Pod IPs directly via DNS."
+
+Step 2: Create the StatefulSet
+
+We'll simulate a simple database-like app using busybox (writing a file per Pod), so you can watch identity + storage behavior without needing a real database.
+
+yaml
+# statefulset.yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+spec:
+  serviceName: db-service       # <-- must match the headless Service name
+  replicas: 3
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: db
+          image: busybox
+          command: ["sh", "-c", "while true; do echo \"I am $(hostname), writing at $(date)\" >> /data/log.txt; sleep 5; done"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:              # <-- this is the key difference from Deployment
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
+bash
+kubectl apply -f statefulset.yaml
+volumeClaimTemplates — the important new concept
+
+Unlike a Deployment (where you'd attach one shared PVC to all replicas via volumes:), a StatefulSet's volumeClaimTemplates tells Kubernetes: "create a separate, dedicated PVC for each replica, automatically."
+
+Step 3: Watch the ordered, predictable rollout
+bash
+kubectl get pods -l app=db --watch
+
+Notice they come up one at a time, in order: db-0 fully Running before db-1 starts, then db-1 before db-2. This is different from Deployments, which start all replicas roughly in parallel.
+
+bash
+kubectl get pods -l app=db
+db-0   1/1   Running
+db-1   1/1   Running
+db-2   1/1   Running
+
+Compare this to a Deployment's random suffixes (hello-app-7d9f8b6c4-x2k9p) — StatefulSet names are always <name>-<ordinal>, starting at 0.
+
+Step 4: Confirm each Pod got its OWN PVC
+bash
+kubectl get pvc
+
+You'll see:
+
+data-db-0   Bound   ...
+data-db-1   Bound   ...
+data-db-2   Bound   ...
+
+Three separate PVCs, auto-named <volumeClaimTemplate-name>-<pod-name>. This is the core guarantee: db-0 always gets data-db-0, db-1 always gets data-db-1 — no matter how many times they restart or reschedule.
+
+Step 5: Prove stable identity — delete a Pod and watch it come back IDENTICAL
+bash
+kubectl delete pod db-1
+kubectl get pods -l app=db --watch
+
+Watch: it comes back as db-1 again (not a new random name), and:
+
+bash
+kubectl exec db-1 -- cat /data/log.txt
+
+The log file still has the old entries from before deletion, plus new ones — because it reattached to the exact same PVC (data-db-1), not a fresh empty volume. This is the entire point: identity and storage survive Pod death.
+
+Step 6: Prove stable network identity via DNS
+
+Each Pod gets its own DNS name, not just the Service's shared name:
+
+bash
+kubectl run dns-test --image=busybox --rm -it -- sh
+
+Inside the shell:
+
+bash
+nslookup db-0.db-service.default.svc.cluster.local
+nslookup db-1.db-service.default.svc.cluster.local
+nslookup db-2.db-service.default.svc.cluster.local
+exit
+
+Each resolves to that specific Pod's IP — this is how real databases (e.g. a Postgres primary at db-0, replicas at db-1/db-2) let clients or other Pods target a specific member of the set, not just "any of them."
+
+Compare with a normal headless-less Service, where nslookup db-service alone would return the Service's ClusterIP (load-balanced), not individual Pod identities.
+
+Step 7: Scaling — ordered up, reverse-ordered down
+bash
+kubectl scale statefulset db --replicas=5
+kubectl get pods -l app=db --watch
+
+New Pods come up as db-3, db-4 — continuing the sequence, not random.
+
+bash
+kubectl scale statefulset db --replicas=2
+kubectl get pods -l app=db --watch
+
+Notice it terminates in reverse order: db-4 first, then db-3, leaving db-0 and db-1. StatefulSets always scale down from the highest ordinal — this matters for stateful systems where the newest/least-established replica should leave first.
+
+Check the PVCs after scaling down:
+
+bash
+kubectl get pvc
+
+Important beginner gotcha: the PVCs for db-3 and db-4 are NOT automatically deleted by default — they're orphaned, still consuming storage/cost. If you scale back up later, they'd be reattached; if not, you need to manually delete them:
+
+bash
+kubectl delete pvc data-db-3 data-db-4
+
+(Newer Kubernetes versions support persistentVolumeClaimRetentionPolicy in the StatefulSet spec to control this automatically — worth knowing exists, but defaults vary by cluster version.)
+
+Step 8: Rolling updates — also ordered, in reverse
+bash
+kubectl set image statefulset/db db=busybox:1.36
+kubectl rollout status statefulset/db
+bash
+kubectl get pods -l app=db --watch
+
+Watch the update order: highest ordinal first (db-1 before db-0), the opposite of the initial rollout order. This matters for things like primary/replica databases, where you typically want to update replicas before touching the primary.
+
+Real-world example: this is exactly how Postgres/MySQL/Kafka/Elasticsearch Helm charts work
+
+If you helm install any of these, look at what gets created:
+
+bash
+# (hypothetical — if you had a real chart installed)
+kubectl get statefulset
+kubectl get pvc
+
+You'd see the identical pattern: postgres-0, postgres-1, each with a dedicated PVC, a headless Service, ordered rollout. Everything we just built by hand is the same mechanism real production database Helm charts rely on.
+
+StatefulSet vs Deployment — quick reference
+	Deployment	StatefulSet
+Pod names	Random suffix	Ordered (-0, -1, -2)
+Startup order	Parallel	Sequential, one at a time
+Storage	Shared PVC (if any) across all replicas, or none	Dedicated PVC per replica via volumeClaimTemplates
+Network identity	Only via Service (load-balanced)	Individual stable DNS per Pod, via headless Service
+Scale-down order	Any/all at once	Reverse ordinal (highest first)
+Use case	Stateless web apps, APIs	Databases, message queues, anything needing per-replica identity/storage
+Cleanup
+bash
+kubectl delete statefulset db
+kubectl delete pvc data-db-0 data-db-1 data-db-2 data-db-3 data-db-4 2>/dev/null
+kubectl delete svc db-service
+
+Note: deleting a StatefulSet does NOT automatically delete its PVCs (by design — protects your data from accidental deletion). You must clean those up explicitly, as shown above.
+
+You've now covered nearly the full core of Kubernetes networking and storage: Services, Ingress, TLS, CoreDNS, ServiceAccounts/RBAC, NetworkPolicy, service mesh, ConfigMaps/Secrets, PV/PVC, and StatefulSets. A natural next area — since you're building real skills here — would be Helm (packaging all these YAML files into reusable, versioned charts instead of hand-writing everything each time), or Horizontal Pod Autoscaling (scaling replicas automatically based on CPU/memory load). Want to go into either of those?

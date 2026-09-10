@@ -1,0 +1,142 @@
+apiVersion: v1
+kind: Node
+metadata:
+  annotations:
+    csi.volume.kubernetes.io/nodeid: '{"ebs.csi.aws.com":"i-0c88fc25f8b5dc53b"}'
+    node.alpha.kubernetes.io/ttl: "0"
+    projectcalico.org/IPv4Address: 172.20.140.203/17
+    projectcalico.org/IPv4IPIPTunnelAddr: 100.110.124.192
+    projectcalico.org/Interfaces: '[{"name":"ens5","addresses":["172.20.140.203"]}]'
+    volumes.kubernetes.io/controller-managed-attach-detach: "true"
+  creationTimestamp: "2026-09-10T06:19:04Z"
+  labels:
+    beta.kubernetes.io/arch: amd64
+    beta.kubernetes.io/instance-type: t3.small
+    beta.kubernetes.io/os: linux
+    failure-domain.beta.kubernetes.io/region: us-east-1
+    failure-domain.beta.kubernetes.io/zone: us-east-1b
+    kops.k8s.io/instancegroup: nodes-us-east-1b
+    kubernetes.io/arch: amd64
+    kubernetes.io/hostname: i-0c88fc25f8b5dc53b
+    kubernetes.io/os: linux
+    node-role.kubernetes.io/node: ""
+    node.kubernetes.io/instance-type: t3.small
+    topology.ebs.csi.aws.com/zone: us-east-1b
+    topology.k8s.aws/zone-id: use1-az2
+    topology.kubernetes.io/region: us-east-1
+    topology.kubernetes.io/zone: us-east-1b
+  name: i-0c88fc25f8b5dc53b
+  resourceVersion: "2205"
+  uid: 90a115b1-2845-4976-8d4b-8a9969c65164
+spec:
+  podCIDR: 100.96.2.0/24
+  podCIDRs:
+  - 100.96.2.0/24
+  providerID: aws:///us-east-1b/i-0c88fc25f8b5dc53b
+  taints:
+  - effect: NoSchedule
+    key: dedicated
+    value: gpu-team
+status:
+  addresses:
+  - address: 172.20.140.203
+    type: InternalIP
+  - address: 13.222.250.28
+    type: ExternalIP
+  - address: i-0c88fc25f8b5dc53b.ec2.internal
+    type: InternalDNS
+  - address: i-0c88fc25f8b5dc53b.ec2.internal
+    type: Hostname
+  - address: ec2-13-222-250-28.compute-1.amazonaws.com
+    type: ExternalDNS
+  allocatable:
+    cpu: "2"
+    ephemeral-storage: "10226372182"
+    hugepages-1Gi: "0"
+    hugepages-2Mi: "0"
+    memory: 1851152Ki
+    pods: "110"
+  capacity:
+    cpu: "2"
+    ephemeral-storage: 11096324Ki
+    hugepages-1Gi: "0"
+    hugepages-2Mi: "0"
+    memory: 1953552Ki
+    pods: "110"
+  conditions:
+  - lastHeartbeatTime: "2026-09-10T06:19:25Z"
+    lastTransitionTime: "2026-09-10T06:19:25Z"
+    message: Calico is running on this node
+    reason: CalicoIsUp
+    status: "False"
+    type: NetworkUnavailable
+  - lastHeartbeatTime: "2026-09-10T06:23:50Z"
+    lastTransitionTime: "2026-09-10T06:19:04Z"
+    message: kubelet has sufficient memory available
+    reason: KubeletHasSufficientMemory
+    status: "False"
+    type: MemoryPressure
+  - lastHeartbeatTime: "2026-09-10T06:23:50Z"
+    lastTransitionTime: "2026-09-10T06:19:04Z"
+    message: kubelet has no disk pressure
+    reason: KubeletHasNoDiskPressure
+    status: "False"
+    type: DiskPressure
+  - lastHeartbeatTime: "2026-09-10T06:23:50Z"
+    lastTransitionTime: "2026-09-10T06:19:04Z"
+    message: kubelet has sufficient PID available
+    reason: KubeletHasSufficientPID
+    status: "False"
+    type: PIDPressure
+  - lastHeartbeatTime: "2026-09-10T06:23:50Z"
+    lastTransitionTime: "2026-09-10T06:19:11Z"
+    message: kubelet is posting ready status
+    reason: KubeletReady
+    status: "True"
+    type: Ready
+  daemonEndpoints:
+    kubeletEndpoint:
+      Port: 10250
+  images:
+  - names:
+    - docker.io/calico/node@sha256:f2339c4ff3a57228cbc39a1f67ab81abded1997d843e0e0b1e86664c7c4eb6c0
+    sizeBytes: 159483847
+  - names:
+    - docker.io/calico/cni@sha256:a6ddb6d00a53f98c5392eb3b525cf00af10cace1f6ca9414230ff652e6700e78
+    sizeBytes: 72141081
+  - names:
+    - registry.k8s.io/provider-aws/aws-ebs-csi-driver@sha256:36f38a300705c47ddb15bbfef68e3775b123749ba76296896158ea4c979ad817
+    sizeBytes: 36240712
+  - names:
+    - registry.k8s.io/kube-proxy@sha256:b33fcdd8319290736e566f5fc2225ca07d3c2dfc025fb006342791aa31be4603
+    sizeBytes: 30054777
+  - names:
+    - registry.k8s.io/coredns/coredns@sha256:e7e6440cfd1e919280958f5b5a6ab2b184d385bba774c12ad2a9e1e4183f90d9
+    sizeBytes: 23257541
+  - names:
+    - registry.k8s.io/sig-storage/livenessprobe@sha256:c4cc074199c045dd73ab85f28897e2a32f4d6f38ffdba4f3b13b8007ccbd3570
+    sizeBytes: 14222191
+  - names:
+    - registry.k8s.io/sig-storage/csi-node-driver-registrar@sha256:ab482308a4921e28a6df09a16ab99a457e9af9641ff44fb1be1a690d07ce8b70
+    sizeBytes: 14109937
+  - names:
+    - registry.k8s.io/pause@sha256:278fb9dbcca9518083ad1e11276933a2e96f23de604a3a08cc3c80002767d24c
+    sizeBytes: 320448
+  nodeInfo:
+    architecture: amd64
+    bootID: 62504d50-3778-4ba1-8bb7-81056a8619c7
+    containerRuntimeVersion: containerd://2.2.4
+    kernelVersion: 6.17.0-1019-aws
+    kubeProxyVersion: ""
+    kubeletVersion: v1.36.4
+    machineID: ec22eb2ba0307fa0d77508fcf9468ce5
+    operatingSystem: linux
+    osImage: Ubuntu 24.04.4 LTS
+    systemUUID: ec22eb2b-a030-7fa0-d775-08fcf9468ce5
+  runtimeHandlers:
+  - features:
+      recursiveReadOnlyMounts: true
+    name: ""
+  - features:
+      recursiveReadOnlyMounts: true
+    name: runc

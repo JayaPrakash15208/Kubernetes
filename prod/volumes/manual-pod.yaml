@@ -1,0 +1,17 @@
+# full-example-pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: full-example-pod
+spec:
+  containers:
+    - name: app
+      image: busybox
+      command: ["sleep", "3600"]
+      volumeMounts:
+        - name: manual-pv
+          mountPath: /data
+  volumes:
+    - name: manual-pv
+      persistentVolumeClaim:
+        claimName: manual-pvc

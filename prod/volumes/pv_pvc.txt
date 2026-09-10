@@ -1,0 +1,121 @@
+PersistentVolume (PV) & PersistentVolumeClaim (PVC) — durable storage
+
+ConfigMaps/Secrets are for config. For actual data storage that survives Pod restarts, you need PV/PVC.
+
+The mental model
+PV (PersistentVolume) — an actual piece of storage (an AWS EBS volume, NFS share, etc.), created by an admin or dynamically by a provisioner
+PVC (PersistentVolumeClaim) — a Pod's request for storage ("I need 5Gi, ReadWriteOnce") — Kubernetes matches it to an available PV
+StorageClass — defines how to dynamically create a PV on demand (e.g. "use AWS EBS gp3") — this is what makes PVCs "just work" without manually pre-creating PVs
+Check what StorageClasses your kOps cluster has
+bash
+kubectl get storageclass
+
+kOps on AWS typically sets up an EBS-backed StorageClass automatically. If you see one marked (default), PVCs will use it automatically without you specifying anything.
+
+Create a PVC (dynamic provisioning — the common path)
+yaml
+# my-pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: my-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+bash
+kubectl apply -f my-pvc.yaml
+kubectl get pvc my-pvc
+
+Watch the STATUS column — it'll go from Pending to Bound once AWS actually provisions the EBS volume (can take 10-30 seconds).
+
+bash
+kubectl get pvc my-pvc --watch
+
+Once Bound, check the auto-created PV:
+
+bash
+kubectl get pv
+
+You'll see a PV that didn't exist before you created the PVC — that's dynamic provisioning in action.
+
+Access modes explained
+Mode	Meaning
+ReadWriteOnce (RWO)	One node can mount it read-write. Most common — matches EBS's real limitation (EBS volumes attach to one instance at a time).
+ReadOnlyMany (ROX)	Many nodes can mount read-only
+ReadWriteMany (RWX)	Many nodes can mount read-write — needs NFS/EFS-backed storage, not plain EBS
+Mount the PVC into a Pod
+yaml
+# pod-with-pvc.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pvc-test-pod
+spec:
+  containers:
+    - name: app
+      image: busybox
+      command: ["sleep", "3600"]
+      volumeMounts:
+        - name: data-volume
+          mountPath: /data
+  volumes:
+    - name: data-volume
+      persistentVolumeClaim:
+        claimName: my-pvc
+bash
+kubectl apply -f pod-with-pvc.yaml
+Prove data actually persists across Pod restarts
+bash
+kubectl exec pvc-test-pod -- sh -c "echo 'hello persistent world' > /data/test.txt"
+kubectl exec pvc-test-pod -- cat /data/test.txt
+
+Now delete and recreate the Pod (same PVC):
+
+bash
+kubectl delete pod pvc-test-pod
+kubectl apply -f pod-with-pvc.yaml
+kubectl exec pvc-test-pod -- cat /data/test.txt
+
+The file is still there — because the underlying EBS volume never got deleted, only the Pod did. This is the whole point of PV/PVC: storage outlives the Pod's lifecycle.
+
+Static provisioning (manual PV, for understanding the mechanics)
+
+Less common now (dynamic provisioning is standard), but worth seeing once to understand what's happening underneath:
+
+yaml
+# manual-pv.yaml
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: manual-pv
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  hostPath:
+    path: /tmp/manual-pv-data
+bash
+kubectl apply -f manual-pv.yaml
+kubectl get pv manual-pv
+
+Then a PVC that specifically targets it (by matching size/accessMode, or explicitly via volumeName):
+
+yaml
+# manual-pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: manual-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  volumeName: manual-pv
+
+Note: hostPath only works reliably on single-node clusters — it ties storage to a specific node's local disk, which breaks if the Pod reschedules elsewhere. This example is purely for understanding PV mechanics; don't use hostPath in a real multi-node kOps cluster.

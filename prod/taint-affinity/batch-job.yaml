@@ -1,0 +1,27 @@
+# batch-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: batch-processor
+spec:
+  template:
+    spec:
+      tolerations:
+        - key: "workload"
+          operator: "Equal"
+          value: "batch"
+          effect: "NoSchedule"
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: workload-type
+                    operator: In
+                    values:
+                      - batch
+      containers:
+        - name: processor
+          image: busybox
+          command: ["sh", "-c", "echo Processing batch job; sleep 30"]
+      restartPolicy: Never

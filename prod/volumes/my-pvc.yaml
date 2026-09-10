@@ -1,0 +1,12 @@
+# my-pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: my-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+      #storageClassName: custom-ssd-storage # Links directly to the StorageClass above
+  resources:
+    requests:
+      storage: 1Gi

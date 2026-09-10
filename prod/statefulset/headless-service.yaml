@@ -1,0 +1,12 @@
+# headless-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: db-service
+spec:
+  clusterIP: None        # <-- this is what makes it "headless"
+  selector:
+    app: db
+  ports:
+    - port: 5432
+      targetPort: 5432

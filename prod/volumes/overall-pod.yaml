@@ -1,0 +1,27 @@
+# full-example-pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: full-example-pod
+spec:
+  containers:
+    - name: app
+      image: busybox
+      command: ["sleep", "3600"]
+      envFrom:
+        - configMapRef:
+            name: app-config
+        - secretRef:
+            name: db-secret
+      volumeMounts:
+        - name: data-volume
+          mountPath: /data
+        - name: config-volume
+          mountPath: /etc/config
+  volumes:
+    - name: data-volume
+      persistentVolumeClaim:
+        claimName: my-pvc
+    - name: config-volume
+      configMap:
+        name: app-config

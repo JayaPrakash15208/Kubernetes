@@ -1,0 +1,222 @@
+Let's cover Taints and Tolerations — this is about controlling which Pods are allowed to run on which nodes, from the node's side.
+
+The core concept, in plain English
+Taint = applied to a node. It says "don't schedule Pods here unless they explicitly tolerate me."
+Toleration = applied to a Pod. It says "I'm okay running on a node with this specific taint."
+
+This is the opposite direction of node affinity (which is the Pod saying "I want to run on nodes with X label"). Taints/tolerations are about repelling, not attracting — a taint on a node keeps Pods away by default; only Pods with a matching toleration are allowed to land there.
+
+Analogy: a taint is a "Staff Only" sign on a door. A toleration is a staff badge that lets a specific person ignore that sign. Nobody without the badge gets in — but having the badge doesn't force you through that door either (that's a separate concept, node affinity, which we'll touch on at the end).
+
+Step 1: Check your current nodes and taints
+bash
+kubectl get nodes
+kubectl describe node <node-name> | grep -A5 Taints
+
+Most worker nodes show Taints: <none> by default. Control-plane nodes usually already have a taint (so regular workloads don't get scheduled onto them):
+
+bash
+kubectl describe node <control-plane-node> | grep Taints
+
+You'll typically see something like:
+
+Taints: node-role.kubernetes.io/control-plane:NoSchedule
+
+That's a real taint already working in your cluster right now — it's why your Pods have never accidentally landed on the control-plane node.
+
+Step 2: Apply a taint to a worker node
+
+Let's pick one node and taint it, then prove Pods avoid it.
+
+bash
+kubectl get nodes
+bash
+kubectl taint nodes <node-name> dedicated=gpu-team:NoSchedule
+Taint syntax explained
+kubectl taint nodes <node-name> <key>=<value>:<effect>
+key=value (dedicated=gpu-team) — an arbitrary label-like identifier, you choose this
+:NoSchedule — the effect (what happens to Pods that don't tolerate it)
+The three effects
+Effect	Behavior
+NoSchedule	New Pods without a matching toleration won't be scheduled here. Existing Pods already running are not evicted.
+PreferNoSchedule	Scheduler tries to avoid this node, but will use it if there's no better option. Soft version of NoSchedule.
+NoExecute	New Pods won't schedule here, AND existing Pods without the toleration get evicted immediately. Strongest effect.
+Step 3: Prove the taint actually repels Pods
+bash
+kubectl create deployment test-app --image=nginx --replicas=3
+kubectl get pods -o wide
+
+Check where they landed:
+
+bash
+kubectl get pods -o wide | grep test-app
+
+None of them will be on your tainted node — the scheduler skipped it automatically, with zero extra config on your part.
+
+Step 4: Add a toleration so a Pod CAN land there
+yaml
+# toleration-pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gpu-tolerant-pod
+spec:
+  tolerations:
+    - key: "dedicated"
+      operator: "Equal"
+      value: "gpu-team"
+      effect: "NoSchedule"
+  containers:
+    - name: app
+      image: nginx
+bash
+kubectl apply -f toleration-pod.yaml
+kubectl get pod gpu-tolerant-pod -o wide
+
+Now check — this Pod can land on the tainted node, but notice it isn't guaranteed to. A toleration doesn't force placement there — it just removes the repulsion. The scheduler might still put it on an untainted node if that's equally valid. (We'll fix that below with node affinity, if you specifically want it to only run there.)
+
+Toleration fields explained
+Field	Meaning
+key	Must match the taint's key
+operator	Equal (match key+value exactly) or Exists (match key regardless of value)
+value	Must match the taint's value (only used with Equal)
+effect	Must match the taint's effect (NoSchedule, PreferNoSchedule, NoExecute) — or omit to tolerate that key for any effect
+Step 5: Try NoExecute — eviction of running Pods
+
+This effect is stronger — let's see it actually kick existing Pods off.
+
+bash
+# Untaint first if you want a clean node for this test
+kubectl taint nodes <node-name> dedicated=gpu-team:NoSchedule-
+bash
+# Deploy something first, let it land wherever
+kubectl create deployment evict-test --image=nginx --replicas=1
+kubectl get pods -o wide | grep evict-test
+
+Note which node it's on, then taint THAT specific node with NoExecute:
+
+bash
+kubectl taint nodes <that-node-name> maintenance=true:NoExecute
+bash
+kubectl get pods -o wide --watch
+
+You'll see the evict-test Pod get terminated and rescheduled elsewhere almost immediately — NoExecute actively evicts non-tolerating Pods, not just blocks new ones.
+
+Toleration with a grace period (delay eviction, don't prevent it)
+yaml
+tolerations:
+  - key: "maintenance"
+    operator: "Equal"
+    value: "true"
+    effect: "NoExecute"
+    tolerationSeconds: 60
+
+This says "I tolerate this taint, but only for 60 seconds — after that, evict me anyway." Useful for things like: "if a node is being drained for maintenance, let my Pod finish up for 60s before being forcibly removed."
+
+Real-world use case walkthrough: dedicating nodes to a specific workload
+
+This is the most common real reason to use taints — let's do it end to end, e.g. reserving a node exclusively for a "batch-processing" team so regular app Pods never land there and eat its resources.
+
+1. Taint the dedicated node
+bash
+kubectl taint nodes <node-name> workload=batch:NoSchedule
+2. Label it too (taints alone don't attract — see below)
+bash
+kubectl label nodes <node-name> workload-type=batch
+3. Batch job Pod spec — toleration + node affinity together
+yaml
+# batch-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: batch-processor
+spec:
+  template:
+    spec:
+      tolerations:
+        - key: "workload"
+          operator: "Equal"
+          value: "batch"
+          effect: "NoSchedule"
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: workload-type
+                    operator: In
+                    values:
+                      - batch
+      containers:
+        - name: processor
+          image: busybox
+          command: ["sh", "-c", "echo Processing batch job; sleep 30"]
+      restartPolicy: Never
+bash
+kubectl apply -f batch-job.yaml
+kubectl get pods -o wide
+
+Why both are needed together:
+
+The taint keeps other teams' Pods OFF this node (repel)
+The node affinity (using the label) makes THIS Pod specifically WANT that node (attract)
+
+Without affinity, the toleration alone just means "I'm allowed to land here" — not "I must." Combining both gives you true dedicated-node behavior.
+
+Removing taints
+bash
+# Remove a specific taint (note the trailing dash — that's what removes it)
+kubectl taint nodes <node-name> dedicated=gpu-team:NoSchedule-
+kubectl taint nodes <node-name> workload=batch:NoSchedule-
+kubectl taint nodes <node-name> maintenance=true:NoExecute-
+
+Verify it's gone:
+
+bash
+kubectl describe node <node-name> | grep Taints
+Debugging: Pod stuck in Pending due to taints
+
+This is the most common symptom you'll hit as a beginner.
+
+bash
+kubectl get pods
+# STATUS: Pending
+bash
+kubectl describe pod <pod-name>
+
+Look in the Events section at the bottom — you'll see something like:
+
+0/3 nodes are available: 3 node(s) had untolerated taint {dedicated: gpu-team}
+
+This tells you exactly which taint is blocking scheduling. Fix by either:
+
+Adding a matching toleration to the Pod spec, or
+Removing the taint from the node, or
+Scheduling elsewhere (if you have untainted nodes available)
+Taints/Tolerations vs Node Affinity — when to use which
+	Taints/Tolerations	Node Affinity
+Direction	Node repels Pods	Pod attracts to nodes
+Default behavior	Blocks everything unless tolerated	Doesn't block anything unless required
+Best for	"Keep unwanted Pods OFF this node" (dedicated/reserved nodes, tainted control-plane, spot instances)	"Prefer/require this Pod ON specific nodes" (e.g. GPU nodes, specific AZ)
+Used together	Very common — taint to repel others + affinity to attract your own Pods = true dedicated nodes	
+Common kOps-specific real use case: spot/preemptible instance groups
+
+If you've set up a kOps InstanceGroup using spot instances (cheaper but can be terminated anytime), it's common practice to taint those nodes so only Pods that explicitly opt into "I can handle interruption" land there:
+
+bash
+kubectl get nodes -l kops.k8s.io/instancegroup=spot-nodes
+kubectl taint nodes -l kops.k8s.io/instancegroup=spot-nodes spot=true:PreferNoSchedule
+
+Then only fault-tolerant batch workloads would carry the matching toleration, keeping critical stateful workloads (like the StatefulSet database we built earlier) safely on your reliable on-demand nodes.
+
+Cleanup
+bash
+kubectl delete deployment test-app evict-test
+kubectl delete pod gpu-tolerant-pod
+kubectl delete job batch-processor
+kubectl taint nodes <node-name> dedicated=gpu-team:NoSchedule- 2>/dev/null
+kubectl taint nodes <node-name> workload=batch:NoSchedule- 2>/dev/null
+kubectl taint nodes <node-name> maintenance=true:NoExecute- 2>/dev/null
+kubectl label nodes <node-name> workload-type-
+
+You now have a solid practical foundation across scheduling control (taints/tolerations), storage (PV/PVC/StatefulSets), networking (Services/Ingress/CoreDNS/mesh), and security (ServiceAccounts/Secrets). A natural next step from here would be Resource Requests & Limits combined with Horizontal Pod Autoscaling (HPA) — since taints control where Pods run, requests/limits + HPA control how much they're allowed to consume and how many replicas run based on load. Want to go into that next?

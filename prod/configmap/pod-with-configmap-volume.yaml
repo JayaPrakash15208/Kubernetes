@@ -10,9 +10,9 @@ spec:
       command: ["sleep", "3600"]
       volumeMounts:
         - name: config-volume
-          mountpath: /etc/config
+          mountPath: /etc/config
   volumes:
     - name: config-volume
-      configmap:
+      configMap:
         name: app-config
 

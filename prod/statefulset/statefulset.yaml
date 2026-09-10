@@ -1,0 +1,32 @@
+# statefulset.yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+spec:
+  serviceName: db-service       # <-- must match the headless Service name
+  replicas: 3
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: db
+          image: busybox
+          command: ["sh", "-c", "while true; do echo \"I am $(hostname), writing at $(date)\" >> /data/log.txt; sleep 5; done"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:              # <-- this is the key difference from Deployment
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
